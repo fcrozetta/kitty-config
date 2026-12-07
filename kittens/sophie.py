@@ -25,6 +25,11 @@ untouched. This kitten does not translate between the two CLIs — the
 backends differ (`claude 'hi'` is a prompt, `hermes -p sophie 'hi'`
 treats 'hi' as a subcommand and fails; use `sophie --hermes -z 'hi'`).
 
+Sophie's root folder is ~/.sophie. main() creates it if missing and
+chdirs into it before exec, so every session starts there. The chdir
+happens in this child process only: the calling shell never moves, so
+when the session ends you are back where you started.
+
 main() replaces the process with the backend via execvp, so the backend
 owns the tty directly and interactive sessions behave as if invoked by
 hand.
@@ -42,6 +47,8 @@ FLAGS = {"--claude": "claude", "--hermes": "hermes"}
 
 DEFAULT_BACKEND = "claude"
 DEFAULT_ENV_VAR = "SOPHIE_DEFAULT"
+
+SOPHIE_ROOT = os.path.expanduser("~/.sophie")
 
 
 class UsageError(Exception):
@@ -69,6 +76,12 @@ def resolve(argv, env):
     return BACKENDS[name] + list(argv)
 
 
+def ensure_root(path):
+    """Create Sophie's root folder if missing; leave an existing one alone."""
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
 def _die(msg):
     print("sophie: %s" % msg, file=sys.stderr)
     raise SystemExit(1)
@@ -80,6 +93,11 @@ def main(args):
         cmd = resolve(args[1:], os.environ)
     except UsageError as e:
         _die(str(e))
+
+    try:
+        os.chdir(ensure_root(SOPHIE_ROOT))
+    except OSError as e:
+        _die("cannot use %s: %s" % (SOPHIE_ROOT, e))
 
     try:
         os.execvp(cmd[0], cmd)
