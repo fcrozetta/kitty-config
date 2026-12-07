@@ -12,6 +12,7 @@ sophie_kitten = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sophie_kitten)
 
 resolve = sophie_kitten.resolve
+ensure_root = sophie_kitten.ensure_root
 UsageError = sophie_kitten.UsageError
 
 CLAUDE = ["claude", "--agent", "sophie"]
@@ -112,3 +113,19 @@ def test_result_does_not_alias_backend_table():
     first = resolve(["--claude", "x"], {})
     first.append("mutated")
     assert resolve(["--claude"], {}) == CLAUDE
+
+
+# --- root folder ---
+
+def test_ensure_root_creates_missing(tmp_path):
+    root = tmp_path / ".sophie"
+    assert ensure_root(str(root)) == str(root)
+    assert root.is_dir()
+
+
+def test_ensure_root_keeps_existing(tmp_path):
+    root = tmp_path / ".sophie"
+    root.mkdir()
+    (root / "inbox.db").write_text("keep")
+    ensure_root(str(root))
+    assert (root / "inbox.db").read_text() == "keep"

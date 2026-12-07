@@ -170,6 +170,12 @@ this kitten does not translate between the two CLIs, and they differ:
 subcommand and fails. Use `sophie --hermes -z 'hi'` for a Hermes
 one-shot.
 
+Every session runs in `~/.sophie` (created on first run). Only the
+kitten process changes directory, so your shell is still where you left
+it when the session ends. `cmd+t` opens new tabs in the directory your
+shell last reported, so a tab opened from a sophie session lands in
+your original directory, not `~/.sophie`.
+
 > [!WARNING]
 > Invoke it as `kitty +kitten sophie.py …`, never `kitten sophie.py …`.
 > The standalone `kitten` launcher scans every argument for a builtin
