@@ -86,6 +86,8 @@ After `kitty-config-setup`, your config dir looks like:
 ├── hello.py              → symlink → $pkgshare/kittens/hello.py
 ├── alias.py              → symlink → $pkgshare/kittens/alias.py
 ├── sophie.py             → symlink → $pkgshare/kittens/sophie.py
+├── help.py               → symlink → $pkgshare/kittens/help.py
+├── tab_colors.py         → symlink → $pkgshare/kittens/tab_colors.py
 ├── (other shipped kittens, also at top level)
 ├── aliases.zsh           # yours, created by `kitten alias`, never touched by setup
 ├── themes/
@@ -111,6 +113,47 @@ Inside `kitty.conf` keybinds, you must still use the full filename
 map kitty_mod+h kitten hello.py
 ```
 
+## Tab colors
+
+Every new tab gets its own color: the palette color the other tabs in
+its OS window use least, so the first six tabs all differ. Press
+`ctrl+cmd+t` to open a picker over the window and change the current
+tab's color:
+
+| Key | Does |
+|---|---|
+| `↑` `↓` or `j` `k`, then `enter` | pick the highlighted color |
+| `r` `g` `y` `b` `p` `c` | pick that color directly |
+| `esc` or `q` | cancel |
+
+`base.conf` sets it up with two lines, `watcher tab_colors.py` and
+`map ctrl+cmd+t kitten tab_colors.py`. Colors are applied from inside
+kitty (`set-tab-color --self`), so `allow_remote_control` stays off.
+Colors are runtime state: they are lost when a tab closes or kitty
+restarts. Problems are logged to `~/Library/Logs/kitty-tab-colors.log`
+(macOS) or `$XDG_STATE_HOME/kitty-tab-colors.log`.
+
+kitty keeps a watcher loaded for the life of the process, so after
+upgrading kitty-config the automatic coloring changes only once kitty
+restarts. The picker is re-read every time it opens.
+
+## Kitten help
+
+`kitten help` lists every custom kitten in `~/.config/kitty`, with its
+one-line summary and the key it is bound to in your `kitty.conf`:
+
+```bash
+kitten help               # browse the list; enter opens a manual
+kitten help tab_colors    # open one kitten's manual directly
+kitten help --list        # print the list (also what you get when piped)
+```
+
+`ctrl+cmd+h` opens the same list in an overlay. A manual is the kitten's
+module docstring, read without importing or running the kitten, and
+shown in `$PAGER` (default `less`). The docstring's first paragraph,
+after a leading `name.py — `, is the summary. Your own kittens show up
+too, as long as they define `main()`.
+
 ## Shell integration
 
 `kitty-config-setup` adds a `BEGIN_KITTY_CONFIG_SHELL` block to your
@@ -118,7 +161,10 @@ map kitty_mod+h kitten hello.py
 This provides:
 
 - A `kitten` function that auto-appends `.py` for custom kittens, so
-  `kitten hello` works without typing the extension.
+  `kitten hello` works without typing the extension. Custom kittens run
+  through `kitty +kitten`, so an argument named like a builtin kitten
+  (`kitten help hints`, `kitten alias add ssh …`) reaches your kitten
+  instead of starting the builtin one.
 - Tab completion for the `kitten` command listing your custom kittens
   + common built-ins (icat, themes, ssh, …).
 - Managed aliases: sources `~/.config/kitty/aliases.zsh` and re-sources
@@ -210,7 +256,24 @@ map cmd+shift+t toggle_layout stack
 ```
 
 Custom themes you want curated → add `themes/<Name>.conf` to this repo and
-tag a release. Custom kittens → add to `kittens/` and tag.
+tag a release. Custom kittens → add to `kittens/` and tag. Start each one
+with a `name.py — summary` docstring followed by its usage: that is what
+`kitten help` shows, and a test fails without it.
+
+## Tests
+
+```bash
+uvx pytest tests
+```
+
+The pytest suite stubs kitty. A few checks need kitty's own Python,
+because they exercise kitty internals the kittens rely on (the tab color
+remote-control call, keymap loading, docstrings under kitty's `-OO`
+interpreter). Run them after upgrading kitty:
+
+```bash
+kitty +runpy "import runpy; runpy.run_path('tests/kitty_internals.py', run_name='__main__')"
+```
 
 ## Releasing
 
