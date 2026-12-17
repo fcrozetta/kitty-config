@@ -129,8 +129,9 @@ tab's color:
 `base.conf` sets it up with two lines, `watcher tab_colors.py` and
 `map ctrl+cmd+t kitten tab_colors.py`. Colors are applied from inside
 kitty (`set-tab-color --self`), so `allow_remote_control` stays off.
-Colors are runtime state: they are lost when a tab closes or kitty
-restarts. Problems are logged to `~/Library/Logs/kitty-tab-colors.log`
+The active tab's title is bold and underlined, so it stands out from the
+others whatever their colors. Colors are runtime state: they are lost
+when a tab closes or kitty restarts. Problems are logged to `~/Library/Logs/kitty-tab-colors.log`
 (macOS) or `$XDG_STATE_HOME/kitty-tab-colors.log`.
 
 kitty keeps a watcher loaded for the life of the process, so after
