@@ -180,6 +180,7 @@ This provides:
   it after `kitten alias` changes it, so the current shell stays in sync.
 - A `sophie` function that shadows any `sophie` on `PATH` and routes to
   the sophie kitten (see below).
+- A `kittyconfig` alias that opens `~/.config/kitty/kitty.conf` in nvim.
 
 ### Managed aliases (`kitten alias`)
 

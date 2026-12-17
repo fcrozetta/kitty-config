@@ -14,12 +14,16 @@
 #     `kitten alias`) and re-sources it after add/rm so the current
 #     shell picks up changes — the kitten runs as a child process and
 #     cannot mutate this shell itself.
+#   - kittyconfig alias: open your kitty.conf in nvim.
 #   - sophie() front-end for the sophie kitten, which deliberately
 #     shadows any `sophie` on PATH. A kitten cannot claim a bare command
 #     name on its own; only a function or a PATH entry can.
 
 # --- Managed aliases (kitten alias) ---
 [ -r "$HOME/.config/kitty/aliases.zsh" ] && . "$HOME/.config/kitty/aliases.zsh"
+
+# --- kittyconfig: open your kitty.conf in nvim (base.conf's editor too) ---
+alias kittyconfig='nvim "$HOME/.config/kitty/kitty.conf"'
 
 # --- kitty binary, for `kitty +kitten` ---
 # The standalone `kitten` launcher scans every argument for a builtin
