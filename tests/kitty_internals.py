@@ -6,6 +6,7 @@ real modules instead, the parts kitty does not document and may change:
   * tab_colors: kitty.boss.Boss.call_remote_control with set-tab-color --self
   * help: kitty.config.load_config keymaps (later maps and no_op override
     earlier ones), and docstrings surviving kitty's -OO interpreter
+  * base.conf: the active tab title template really draws underlined
 
 Run it after every kitty upgrade (not collected by pytest):
 
@@ -104,6 +105,27 @@ check("help: extra key found", "ctrl+cmd+x" in keys.get("tab_colors", []), keys)
 check("help: keyboard-mode key labelled", "t (demo mode)" in keys.get("tab_colors", []), keys)
 check("help: no_op override removes a key", "help" not in keys, keys)
 check("help: builtin kittens ignored", not any(name in keys for name in ("hints", "unicode_input")), keys)
+
+# --- base.conf: the active tab title is underlined ---
+
+import kitty.tab_bar as tab_bar  # noqa: E402
+from kitty.config import load_config  # noqa: E402
+from kitty.fast_data_types import Screen  # noqa: E402
+
+template = load_config(str(REPO / "base.conf")).active_tab_title_template
+title = eval(  # how kitty's tab bar evaluates templates
+    tab_bar.compile_template(template), {"__builtins__": tab_bar.safe_builtins}, {"index": 2, "title": "~/src/demo"}
+)
+screen = Screen(None, 1, 40)
+tab_bar.draw_attributed_string(title, screen)
+line = screen.line(0)
+check("base.conf: active tab title text", str(line).startswith("2: demo"), repr(str(line)))
+check(
+    "base.conf: active tab title underlined",
+    all(line.cursor_from(x).decoration == 1 for x in range(len("2: demo"))),
+    [line.cursor_from(x).decoration for x in range(8)],
+)
+check("base.conf: underline ends with the title", line.cursor_from(len("2: demo")).decoration == 0)
 
 print(f"\n{'ALL PASSED' if not failures else f'{len(failures)} FAILED'}")
 sys.exit(1 if failures else 0)

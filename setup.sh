@@ -75,7 +75,11 @@ install_casks() {
   done < "$deps_file"
 }
 
-install_casks
+if [ "${KITTY_CONFIG_SKIP_CASKS:-}" = 1 ]; then
+  echo "==> Skipping cask deps (KITTY_CONFIG_SKIP_CASKS=1)"
+else
+  install_casks
+fi
 
 mkdir -p "$KITTY_DIR/themes"
 
@@ -196,11 +200,38 @@ ${CONFIG_END}"
 
 manage_kitty_config_block
 
-# --- Bootstrap theme on first install only ---
-if [ ! -e "$CURRENT_THEME" ]; then
-  echo "==> Seeding current-theme.conf from Japanesque"
-  cp "$DEFAULT_THEME_FILE" "$CURRENT_THEME"
+# --- Theme: current-theme.conf follows the shipped Japanesque theme ---
+# The file holds a single include, so a theme change in this repo reaches
+# every machine on the next upgrade. `kitten themes` replaces the file to
+# pick another theme on one machine; setup leaves such a file alone.
+# Earlier installs seeded a full copy of Japanesque.conf; a copy whose
+# settings still match the shipped theme is switched to the include.
+THEME_INCLUDE="# Managed by kitty-config: follows the Japanesque theme it ships.
+# To use another theme on this machine, run \`kitten themes\`: it replaces
+# this file, and kitty-config-setup then leaves it alone.
+include themes/Japanesque.conf"
 
+theme_settings() {  # setting lines only: comments and blank lines dropped, sorted
+  grep -v -E '^[[:space:]]*(#|$)' "$1" | sort || true
+}
+
+manage_current_theme() {
+  if [ ! -e "$CURRENT_THEME" ]; then
+    echo "==> Creating current-theme.conf (includes themes/Japanesque.conf)"
+    printf '%s\n' "$THEME_INCLUDE" > "$CURRENT_THEME"
+    add_theme_block
+  elif [ "$(cat "$CURRENT_THEME")" = "$THEME_INCLUDE" ]; then
+    echo "==> current-theme.conf already follows themes/Japanesque.conf"
+  elif [ "$(theme_settings "$CURRENT_THEME")" = "$(theme_settings "$DEFAULT_THEME_FILE")" ]; then
+    echo "==> current-theme.conf is a copy of Japanesque; switching it to an include"
+    printf '%s\n' "$THEME_INCLUDE" > "$CURRENT_THEME"
+  else
+    echo "==> current-theme.conf holds another theme; leaving alone"
+  fi
+}
+
+# First install only, as before: a block the user removed stays removed.
+add_theme_block() {
   if ! grep -qF "$THEME_BEGIN" "$KITTY_CONF"; then
     echo "==> Adding kitty-theme block to kitty.conf"
     {
@@ -211,9 +242,9 @@ if [ ! -e "$CURRENT_THEME" ]; then
       echo "$THEME_END"
     } >> "$KITTY_CONF"
   fi
-else
-  echo "==> current-theme.conf already exists; leaving alone"
-fi
+}
+
+manage_current_theme
 
 # --- Manage BEGIN_KITTY_CONFIG_SHELL block in ~/.zshrc ---
 manage_zshrc_block() {
@@ -249,7 +280,9 @@ ${SHELL_END}"
 manage_zshrc_block
 
 # --- Reload running kitty instances (best effort) ---
-if pgrep -x kitty >/dev/null 2>&1; then
+if [ "${KITTY_CONFIG_SKIP_RELOAD:-}" = 1 ]; then
+  echo "==> Skipping kitty reload (KITTY_CONFIG_SKIP_RELOAD=1)"
+elif pgrep -x kitty >/dev/null 2>&1; then
   echo "==> Reloading running kitty instances"
   pkill -SIGUSR1 -x kitty 2>/dev/null || true
 fi

@@ -30,9 +30,14 @@ up `~/.config/kitty/`.
   Your existing `kitty.conf` content is preserved.
 - Creates `~/.config/kitty/themes/` and `~/.config/kitty/kittens/` if absent
   and symlinks each curated theme/kitten from the formula into them.
-- On first install only: seeds `~/.config/kitty/current-theme.conf` from
-  `themes/Japanesque.conf` and adds a `BEGIN_KITTY_THEME` block so the
-  theme loads. After that, the theme is yours — `kitten themes` manages it.
+- Writes `~/.config/kitty/current-theme.conf` as one line,
+  `include themes/Japanesque.conf`, so theme changes in this repo reach
+  every machine on upgrade. On first install it also adds a
+  `BEGIN_KITTY_THEME` block so the theme loads. To use another theme on
+  one machine, run `kitten themes`: it replaces `current-theme.conf`, and
+  setup leaves a file holding another theme alone. (Earlier installs
+  seeded a full copy of Japanesque; setup switches a copy that still
+  matches the shipped theme to the include.)
 - Sends `SIGUSR1` to running kitty instances to reload config.
 
 > [!NOTE]
@@ -59,9 +64,12 @@ brew autoremove
 - The `BEGIN_KITTY_CONFIG` block from `kitty.conf`.
 - Symlinks in `themes/` and `kittens/` that point into the formula's prefix.
 
-It does **not** touch your `current-theme.conf`, the `BEGIN_KITTY_THEME`
-block (managed by `kitten themes`), your own files in `themes/` or
-`kittens/`, or any other content in `kitty.conf`.
+If your `current-theme.conf` is the `include themes/Japanesque.conf` that
+setup wrote, uninstall replaces it with a full copy of that theme first, so
+your colors stay. It does **not** touch a `current-theme.conf` holding any
+other theme, the `BEGIN_KITTY_THEME` block (managed by `kitten themes`),
+your own files in `themes/` or `kittens/`, or any other content in
+`kitty.conf`.
 
 ### Dependencies
 
@@ -82,7 +90,7 @@ After `kitty-config-setup`, your config dir looks like:
 ```
 ~/.config/kitty/
 ├── kitty.conf            # yours, with our managed block at the top
-├── current-theme.conf    # yours, seeded once on first install
+├── current-theme.conf    # include themes/Japanesque.conf, until `kitten themes` replaces it
 ├── hello.py              → symlink → $pkgshare/kittens/hello.py
 ├── alias.py              → symlink → $pkgshare/kittens/alias.py
 ├── sophie.py             → symlink → $pkgshare/kittens/sophie.py
@@ -129,8 +137,9 @@ tab's color:
 `base.conf` sets it up with two lines, `watcher tab_colors.py` and
 `map ctrl+cmd+t kitten tab_colors.py`. Colors are applied from inside
 kitty (`set-tab-color --self`), so `allow_remote_control` stays off.
-Colors are runtime state: they are lost when a tab closes or kitty
-restarts. Problems are logged to `~/Library/Logs/kitty-tab-colors.log`
+The active tab's title is bold and underlined, so it stands out from the
+others whatever their colors. Colors are runtime state: they are lost
+when a tab closes or kitty restarts. Problems are logged to `~/Library/Logs/kitty-tab-colors.log`
 (macOS) or `$XDG_STATE_HOME/kitty-tab-colors.log`.
 
 kitty keeps a watcher loaded for the life of the process, so after
@@ -171,6 +180,7 @@ This provides:
   it after `kitten alias` changes it, so the current shell stays in sync.
 - A `sophie` function that shadows any `sophie` on `PATH` and routes to
   the sophie kitten (see below).
+- A `kittyconfig` alias that opens `~/.config/kitty/kitty.conf` in nvim.
 
 ### Managed aliases (`kitten alias`)
 
@@ -266,7 +276,10 @@ with a `name.py — summary` docstring followed by its usage: that is what
 uvx pytest tests
 ```
 
-The pytest suite stubs kitty. A few checks need kitty's own Python,
+The pytest suite stubs kitty. `tests/test_setup.py` runs `setup.sh`
+against a temporary `HOME`, with `KITTY_CONFIG_SKIP_CASKS=1` and
+`KITTY_CONFIG_SKIP_RELOAD=1` so it never calls brew or signals a running
+kitty. A few checks need kitty's own Python,
 because they exercise kitty internals the kittens rely on (the tab color
 remote-control call, keymap loading, docstrings under kitty's `-OO`
 interpreter). Run them after upgrading kitty:

@@ -79,3 +79,18 @@ def test_explicit_py_name_passes_through(shell, env):
 @pytest.mark.parametrize("shell", SHELLS)
 def test_sophie_uses_kitty_plus_kitten(shell, env):
     assert run(shell, env, "sophie -p ssh") == ["kitty [+kitten] [sophie.py] [-p] [ssh]"]
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_kittyconfig_alias_opens_kitty_conf_in_nvim(shell, env):
+    prelude = "compdef() { :; }\n" if shell == "zsh" else ""
+    flags = ["-f", "-c"] if shell == "zsh" else ["--norc", "-c"]
+    result = subprocess.run(
+        [shell, *flags, f'{prelude}. "{SHELL_INIT}"\nalias kittyconfig'],
+        env={"HOME": env["HOME"], "PATH": env["PATH"]},
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=True,
+    )
+    assert 'nvim "$HOME/.config/kitty/kitty.conf"' in result.stdout
