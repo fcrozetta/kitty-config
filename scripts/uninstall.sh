@@ -18,7 +18,8 @@ if [ "${KITTY_CONFIG_UNINSTALL_FORCE:-}" != "1" ] && [ -t 0 ]; then
   echo "  - remove the BEGIN_KITTY_CONFIG_SHELL block from ~/.zshrc"
   echo
   echo "It will NOT touch:"
-  echo "  - your current-theme.conf"
+  echo "  - your current-theme.conf (if it includes the shipped theme, it becomes"
+  echo "    a full copy of it, so your colors stay)"
   echo "  - your aliases.zsh (managed aliases are user data)"
   echo "  - your own files in themes/ or kittens/"
   echo "  - the BEGIN_KITTY_THEME block (kitten themes manages it)"
@@ -57,6 +58,17 @@ remove_brew_symlinks() {
   done < <(find "$dir" -maxdepth 1 -type l -print0)
 }
 
+# --- Keep the colors: freeze an include of the shipped theme into a copy ---
+# setup writes current-theme.conf as `include themes/Japanesque.conf`, and
+# that symlink is removed below. Copy the theme in first, so kitty keeps it.
+CURRENT_THEME="$KITTY_DIR/current-theme.conf"
+SHIPPED_THEME="$KITTY_DIR/themes/Japanesque.conf"
+if [ -f "$CURRENT_THEME" ] && [ -L "$SHIPPED_THEME" ] && [ -r "$SHIPPED_THEME" ] \
+  && [ "$(grep -v -E '^[[:space:]]*(#|$)' "$CURRENT_THEME" || true)" = "include themes/Japanesque.conf" ]; then
+  echo "==> Copying Japanesque into current-theme.conf, so the theme stays"
+  cp "$SHIPPED_THEME" "$CURRENT_THEME.tmp" && mv "$CURRENT_THEME.tmp" "$CURRENT_THEME"
+fi
+
 echo "==> Cleaning themes/"
 remove_brew_symlinks "$KITTY_DIR/themes"
 
@@ -93,7 +105,7 @@ if [ -f "$zshrc" ] && grep -qF "$SHELL_BEGIN" "$zshrc"; then
 fi
 
 # --- Reload running kitty instances ---
-if pgrep -x kitty >/dev/null 2>&1; then
+if [ "${KITTY_CONFIG_SKIP_RELOAD:-}" != 1 ] && pgrep -x kitty >/dev/null 2>&1; then
   pkill -SIGUSR1 -x kitty 2>/dev/null || true
 fi
 
