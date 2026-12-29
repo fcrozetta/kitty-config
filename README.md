@@ -31,13 +31,15 @@ up `~/.config/kitty/`.
 - Creates `~/.config/kitty/themes/` and `~/.config/kitty/kittens/` if absent
   and symlinks each curated theme/kitten from the formula into them.
 - Writes `~/.config/kitty/current-theme.conf` as one line,
-  `include themes/Japanesque.conf`, so theme changes in this repo reach
-  every machine on upgrade. On first install it also adds a
+  `include themes/Sorcerer.conf`, so theme changes in this repo reach
+  every machine on upgrade: a file setup wrote for the earlier default,
+  Japanesque, is switched to Sorcerer. On first install it also adds a
   `BEGIN_KITTY_THEME` block so the theme loads. To use another theme on
   one machine, run `kitten themes`: it replaces `current-theme.conf`, and
-  setup leaves a file holding another theme alone. (Earlier installs
-  seeded a full copy of Japanesque; setup switches a copy that still
-  matches the shipped theme to the include.)
+  setup leaves a file holding another theme alone. That includes
+  Japanesque, which is still shipped in `themes/`. A full copy of
+  Sorcerer, which uninstall leaves behind, is switched back to the
+  include.
 - Sends `SIGUSR1` to running kitty instances to reload config.
 
 > [!NOTE]
@@ -64,8 +66,9 @@ brew autoremove
 - The `BEGIN_KITTY_CONFIG` block from `kitty.conf`.
 - Symlinks in `themes/` and `kittens/` that point into the formula's prefix.
 
-If your `current-theme.conf` is the `include themes/Japanesque.conf` that
-setup wrote, uninstall replaces it with a full copy of that theme first, so
+If your `current-theme.conf` is an include of a shipped theme, such as the
+`include themes/Sorcerer.conf` that setup wrote, uninstall replaces it with
+a full copy of that theme first, so
 your colors stay. It does **not** touch a `current-theme.conf` holding any
 other theme, the `BEGIN_KITTY_THEME` block (managed by `kitten themes`),
 your own files in `themes/` or `kittens/`, or any other content in
@@ -90,7 +93,7 @@ After `kitty-config-setup`, your config dir looks like:
 ```
 ~/.config/kitty/
 ├── kitty.conf            # yours, with our managed block at the top
-├── current-theme.conf    # include themes/Japanesque.conf, until `kitten themes` replaces it
+├── current-theme.conf    # include themes/Sorcerer.conf, until `kitten themes` replaces it
 ├── hello.py              → symlink → $pkgshare/kittens/hello.py
 ├── alias.py              → symlink → $pkgshare/kittens/alias.py
 ├── sophie.py             → symlink → $pkgshare/kittens/sophie.py
@@ -99,6 +102,7 @@ After `kitty-config-setup`, your config dir looks like:
 ├── (other shipped kittens, also at top level)
 ├── aliases.zsh           # yours, created by `kitten alias`, never touched by setup
 ├── themes/
+│   ├── Sorcerer.conf     → symlink → $pkgshare/themes/Sorcerer.conf
 │   ├── Japanesque.conf   → symlink → $pkgshare/themes/Japanesque.conf
 │   └── (your themes)
 └── (your own kittens go directly here as *.py)
@@ -124,7 +128,8 @@ map kitty_mod+h kitten hello.py
 ## Tab colors
 
 Every new tab gets its own color: the palette color the other tabs in
-its OS window use least, so the first six tabs all differ. Press
+its OS window use least, so the first five tabs all differ. Red is never
+given to a new tab; it is there for you to pick. Press
 `ctrl+cmd+t` to open a picker over the window and change the current
 tab's color:
 
@@ -134,13 +139,23 @@ tab's color:
 | `r` `g` `y` `b` `p` `c` | pick that color directly |
 | `esc` or `q` | cancel |
 
+The empty part of the tab bar takes the color of the tab in view, at
+20%, and changes as you switch tabs. kitty has one tab bar color for all
+its OS windows, so with several open every tab bar follows the tab you
+focused last.
+
 `base.conf` sets it up with two lines, `watcher tab_colors.py` and
 `map ctrl+cmd+t kitten tab_colors.py`. Colors are applied from inside
-kitty (`set-tab-color --self`), so `allow_remote_control` stays off.
+kitty (`set-tab-color --self` and `set-colors`), so
+`allow_remote_control` stays off.
 The active tab's title is bold and underlined, so it stands out from the
 others whatever their colors. Colors are runtime state: they are lost
 when a tab closes or kitty restarts. Problems are logged to `~/Library/Logs/kitty-tab-colors.log`
 (macOS) or `$XDG_STATE_HOME/kitty-tab-colors.log`.
+
+The six colors are taken from the Sorcerer theme and are written into the
+kitten itself, so the tabs keep them under any other theme. A test fails
+if the kitten and `themes/Sorcerer.conf` drift apart.
 
 kitty keeps a watcher loaded for the life of the process, so after
 upgrading kitty-config the automatic coloring changes only once kitty
@@ -281,7 +296,7 @@ against a temporary `HOME`, with `KITTY_CONFIG_SKIP_CASKS=1` and
 `KITTY_CONFIG_SKIP_RELOAD=1` so it never calls brew or signals a running
 kitty. A few checks need kitty's own Python,
 because they exercise kitty internals the kittens rely on (the tab color
-remote-control call, keymap loading, docstrings under kitty's `-OO`
+and tab bar remote-control calls, keymap loading, docstrings under kitty's `-OO`
 interpreter). Run them after upgrading kitty:
 
 ```bash

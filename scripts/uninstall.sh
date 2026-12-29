@@ -58,15 +58,24 @@ remove_brew_symlinks() {
   done < <(find "$dir" -maxdepth 1 -type l -print0)
 }
 
-# --- Keep the colors: freeze an include of the shipped theme into a copy ---
-# setup writes current-theme.conf as `include themes/Japanesque.conf`, and
+# --- Keep the colors: freeze an include of a shipped theme into a copy ---
+# setup writes current-theme.conf as `include themes/<Theme>.conf`, and
 # that symlink is removed below. Copy the theme in first, so kitty keeps it.
 CURRENT_THEME="$KITTY_DIR/current-theme.conf"
-SHIPPED_THEME="$KITTY_DIR/themes/Japanesque.conf"
-if [ -f "$CURRENT_THEME" ] && [ -L "$SHIPPED_THEME" ] && [ -r "$SHIPPED_THEME" ] \
-  && [ "$(grep -v -E '^[[:space:]]*(#|$)' "$CURRENT_THEME" || true)" = "include themes/Japanesque.conf" ]; then
-  echo "==> Copying Japanesque into current-theme.conf, so the theme stays"
-  cp "$SHIPPED_THEME" "$CURRENT_THEME.tmp" && mv "$CURRENT_THEME.tmp" "$CURRENT_THEME"
+if [ -f "$CURRENT_THEME" ]; then
+  theme_include="$(grep -v -E '^[[:space:]]*(#|$)' "$CURRENT_THEME" || true)"
+  case "$theme_include" in
+    *$'\n'*|*/*/*) ;;  # more than one setting, or a path below themes/
+    "include themes/"*.conf)
+      theme_name="${theme_include#include themes/}"
+      theme_name="${theme_name%.conf}"
+      SHIPPED_THEME="$KITTY_DIR/themes/$theme_name.conf"
+      if [ -L "$SHIPPED_THEME" ] && [ -r "$SHIPPED_THEME" ]; then
+        echo "==> Copying $theme_name into current-theme.conf, so the theme stays"
+        cp "$SHIPPED_THEME" "$CURRENT_THEME.tmp" && mv "$CURRENT_THEME.tmp" "$CURRENT_THEME"
+      fi
+      ;;
+  esac
 fi
 
 echo "==> Cleaning themes/"

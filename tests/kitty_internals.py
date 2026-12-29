@@ -3,7 +3,8 @@
 The pytest suite stubs kitty. This script runs the kittens against kitty's
 real modules instead, the parts kitty does not document and may change:
 
-  * tab_colors: kitty.boss.Boss.call_remote_control with set-tab-color --self
+  * tab_colors: kitty.boss.Boss.call_remote_control with set-tab-color --self,
+    and with set-colors tab_bar_background reaching every tab bar
   * help: kitty.config.load_config keymaps (later maps and no_op override
     earlier ones), and docstrings surviving kitty's -OO interpreter
   * base.conf: the active tab title template really draws underlined
@@ -53,19 +54,51 @@ class Tab:
     def mark_tab_bar_dirty(self):
         self.dirty += 1
 
+    def relayout_borders(self):
+        pass
+
+
+class TabBar:
+    """Stands in for kitty.tab_bar.TabBar: records what set-colors hands it."""
+
+    def __init__(self):
+        self.specs = []
+
+    def patch_colors(self, spec):
+        self.specs.append(dict(spec))
+
+    def layout(self):
+        pass
+
 
 class Manager:
     tabs = []
+    active_tab = None
+    os_window_id = 0
+
+    def __init__(self):
+        self.tab_bar = TabBar()
+
+    def mark_tab_bar_dirty(self):
+        pass
 
 
 class Window:
     def __init__(self, window_id, tab):
+        from kitty.fast_data_types import ColorProfile
+
         self.id = window_id
         self.tabref = weakref.ref(tab)
+        self.screen = types.SimpleNamespace(color_profile=ColorProfile())
+
+    def refresh(self):
+        pass
 
 
 class FakeBoss:
     window_id_map = {}
+    all_windows = ()
+    all_tab_managers = ()
     call_remote_control = Boss.call_remote_control
 
 
@@ -73,13 +106,35 @@ new = {"old_geometry": types.SimpleNamespace(xnum=0, ynum=0)}
 manager, boss = Manager(), FakeBoss()
 first = Tab(1, manager)
 manager.tabs = [first]
+manager.active_tab = first
+boss.all_tab_managers = (manager,)
+import kitty.colors  # noqa: E402
+
+from kitty.fast_data_types import set_options  # noqa: E402
+from kitty.options.types import defaults  # noqa: E402
+
+kitty.colors.get_boss = lambda: boss  # set-colors asks kitty for the boss to find the tab bars
+set_options(defaults)  # and reads the options, which only a running kitty has set
 tc["on_resize"](boss, Window(10, first), new)
-check("tab_colors: set-tab-color --self stores an int on the tab", first.active_bg == 0xCE3E60, repr(first.active_bg))
+check("tab_colors: set-tab-color --self stores an int on the tab", first.active_bg == 0x8FA071, repr(first.active_bg))
 check("tab_colors: tab bar marked dirty", first.dirty >= 1, first.dirty)
-check("tab_colors: inactive colors set too", first.inactive_bg == 0x5D1C2B, repr(first.inactive_bg))
+check("tab_colors: inactive colors set too", first.inactive_bg == 0x404833, repr(first.inactive_bg))
 boss.window_id_map = {10: Window(10, first)}
 tc["handle_result"]([], "c", 10, boss)
-check("tab_colors: picker result applied", first.active_bg == 0x389AAC, repr(first.active_bg))
+check("tab_colors: picker result applied", first.active_bg == 0x0093A5, repr(first.active_bg))
+bars = [spec.get("tab_bar_background") for spec in manager.tab_bar.specs]
+check("tab_colors: new tab in view tints the tab bar through set-colors", bars[:1] == [0x1D2017], repr(bars))
+check("tab_colors: picker result tints the tab bar", bars[-1:] == [0x001D21], repr(bars))
+first.active_bg = 0x7997BE
+tc["on_focus_change"](boss, Window(10, first), {"focused": True})
+check("tab_colors: focus change tints the tab bar", manager.tab_bar.specs[-1].get("tab_bar_background") == 0x181E26, repr(manager.tab_bar.specs[-1]))
+first.active_bg = None
+tc["on_focus_change"](boss, Window(10, first), {"focused": True})
+last = manager.tab_bar.specs[-1]
+check("tab_colors: a tab without a color clears the tint", "tab_bar_background" in last and last["tab_bar_background"] is None, repr(last))
+errors = Path(os.environ["HOME"], "Library", "Logs", "kitty-tab-colors.log")
+logged = errors.read_text() if errors.exists() else ""
+check("tab_colors: nothing logged as an error", "error" not in logged, logged[-300:])
 
 # --- help against kitty's config loader ---
 
