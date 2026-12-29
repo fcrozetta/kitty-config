@@ -3,17 +3,22 @@
 What it does
 
     Each new tab gets the palette color that the other tabs in its OS
-    window use least, so the first six tabs all differ and the seventh
-    repeats one. A tab that already has a color is left alone.
+    window use least, so the first five tabs all differ and the sixth
+    repeats one. Red is never given out this way: it is yours to pick.
+    A tab that already has a color is left alone.
 
     Press ctrl+cmd+t to open a picker over the current window and give
     the current tab another color.
+
+    The empty part of the tab bar takes the color of the tab in view, at
+    20%, and changes as you switch tabs.
 
 Picker keys
 
     up/down or j/k   move
     enter            pick the highlighted color
-    r g y b p c      pick that color directly
+    r g y b p c      pick that color directly: red, green, yellow, blue,
+                     purple (Lilac), cyan (Cerulian Blue)
     esc or q         cancel
 
 Setup
@@ -29,7 +34,12 @@ Notes
     restarts. They go through kitty's own `set-tab-color --self`, called
     from inside kitty, so allow_remote_control stays off.
 
-    The palette is the Japanesque theme that kitty-config ships.
+    The tab bar's tint goes through kitty's `set-colors`, which sets one
+    tab bar color for all of kitty: with several OS windows open, every
+    tab bar follows the tab you focused last.
+
+    The palette is the Sorcerer theme that kitty-config ships, and the
+    picker shows that theme's color names.
 
     Problems are logged to ~/Library/Logs/kitty-tab-colors.log on macOS
     and $XDG_STATE_HOME/kitty-tab-colors.log elsewhere (kitty's stderr
@@ -52,7 +62,7 @@ import tty
 from pathlib import Path
 from typing import Any
 
-VERSION = "3"
+VERSION = "4"
 
 
 def _log_path() -> Path:
@@ -64,17 +74,22 @@ def _log_path() -> Path:
 
 LOG = _log_path()
 
-# key, name, active bg (Japanesque palette), inactive bg (same hue at 45%)
+# key, name, active bg (Sorcerer theme: color1, 2, 11, 4, 5, 6), inactive bg (same hue at 45%).
+# Yellow is the bright one, color11: color3 sits too close to the green.
+# Names are the theme's own; keys stay on the hue (p for the purple, c for the cyan).
 PALETTE: list[tuple[str, str, str, str]] = [
-    ("r", "red", "#ce3e60", "#5d1c2b"),
-    ("g", "green", "#7bb75b", "#375229"),
-    ("y", "yellow", "#e8b32a", "#685113"),
-    ("b", "blue", "#4c99d3", "#22455f"),
-    ("p", "purple", "#a57fc4", "#4a3958"),
-    ("c", "cyan", "#389aac", "#19454d"),
+    ("r", "Eugenia Red", "#e2625e", "#662c2a"),
+    ("g", "Rainette Green", "#8fa071", "#404833"),
+    ("y", "Yellow Ocher", "#e2b540", "#66511d"),
+    ("b", "Blue, computed", "#7997be", "#364456"),
+    ("p", "Lilac", "#b984af", "#533b4f"),
+    ("c", "Cerulian Blue", "#0093a5", "#00424a"),
 ]
-ACTIVE_FG = "#1d1d1d"  # theme background: dark text on the bright active tab
-INACTIVE_FG = "#f7f6ec"  # theme foreground: light text on the dim inactive tabs
+PICK_ONLY = frozenset({"r"})  # never given to a new tab; chosen in the picker only
+BAR_DIM = 0.20  # the tab bar's empty part: the color of the tab in view at this strength.
+# At 0.30 an inactive tab can sit within 1.05 to 1 of the bar and disappear into it.
+ACTIVE_FG = "#111314"  # theme background: dark text on the bright active tab
+INACTIVE_FG = "#f5ecc2"  # theme bright white (color15): light text on the dim inactive tabs
 
 
 def _log(msg: str) -> None:
@@ -107,13 +122,33 @@ def _as_rgb(value: Any) -> int | None:
     return int(value)
 
 
+def bar_args(active_bg: Any) -> tuple[str, ...]:
+    """set-colors arguments that tint the tab bar with a tab's color; no color clears the tint."""
+    rgb = _as_rgb(active_bg)
+    if rgb is None:
+        return ("set-colors", "tab_bar_background=none")
+    r, g, b = (round(((rgb >> shift) & 0xFF) * BAR_DIM) for shift in (16, 8, 0))
+    return ("set-colors", f"tab_bar_background=#{r:02x}{g:02x}{b:02x}")
+
+
+def _tint_bar(boss: Any, window: Any, tab: Any) -> None:
+    """Tint the tab bar with the tab's color if that tab is the one in view."""
+    tm = tab.tab_manager_ref()
+    if tm is None or tm.active_tab is not tab:
+        return
+    boss.call_remote_control(window, bar_args(tab.active_bg))
+
+
 def least_used(other_tab_bgs: list[Any]) -> str:
-    """Key of the palette color the other tabs use least; ties go to palette order."""
+    """Key of the palette color the other tabs use least; ties go to palette order.
+
+    Colors in PICK_ONLY are never returned.
+    """
     by_rgb = {_as_rgb(active): key for key, _, active, _ in PALETTE}
-    counts = {key: 0 for key, *_ in PALETTE}
+    counts = {key: 0 for key, *_ in PALETTE if key not in PICK_ONLY}
     for bg in other_tab_bgs:
         key = by_rgb.get(_as_rgb(bg))
-        if key is not None:
+        if key in counts:
             counts[key] += 1
     return min(counts, key=lambda k: counts[k])  # dicts keep palette order; min keeps the first
 
@@ -139,8 +174,21 @@ def on_resize(boss: Any, window: Any, data: dict[str, Any]) -> None:
         key = least_used(others)
         boss.call_remote_control(window, rc_args(key))
         _log(f"tab {tab.id}: auto {key}")
+        _tint_bar(boss, window, tab)
     except Exception as e:  # never let a cosmetic hook break window creation
         _log(f"on_resize error: {e!r}")
+
+
+def on_focus_change(boss: Any, window: Any, data: dict[str, Any]) -> None:
+    # Switching tabs moves focus to a window of the new tab: the bar follows it.
+    try:
+        if not data.get("focused"):
+            return
+        tab = window.tabref()
+        if tab is not None:
+            _tint_bar(boss, window, tab)
+    except Exception as e:  # never let a cosmetic hook break focus handling
+        _log(f"on_focus_change error: {e!r}")
 
 
 # --- kitten role -----------------------------------------------------------
@@ -265,5 +313,8 @@ def handle_result(args: list[str], answer: str | None, target_window_id: int, bo
             return
         boss.call_remote_control(window, rc_args(answer))
         _log(f"window {target_window_id}: picked {answer}")
+        tab = window.tabref()
+        if tab is not None:
+            _tint_bar(boss, window, tab)
     except Exception as e:
         _log(f"handle_result error: {e!r}")

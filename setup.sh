@@ -5,7 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 KITTY_DIR="$HOME/.config/kitty"
 KITTY_CONF="$KITTY_DIR/kitty.conf"
 CURRENT_THEME="$KITTY_DIR/current-theme.conf"
-DEFAULT_THEME_FILE="$SCRIPT_DIR/themes/Japanesque.conf"
+DEFAULT_THEME="Sorcerer"
+DEFAULT_THEME_FILE="$SCRIPT_DIR/themes/$DEFAULT_THEME.conf"
 
 CONFIG_BEGIN="# BEGIN_KITTY_CONFIG"
 CONFIG_END="# END_KITTY_CONFIG"
@@ -200,30 +201,61 @@ ${CONFIG_END}"
 
 manage_kitty_config_block
 
-# --- Theme: current-theme.conf follows the shipped Japanesque theme ---
+# --- Theme: current-theme.conf follows the theme this repo ships as default ---
 # The file holds a single include, so a theme change in this repo reaches
-# every machine on the next upgrade. `kitten themes` replaces the file to
-# pick another theme on one machine; setup leaves such a file alone.
-# Earlier installs seeded a full copy of Japanesque.conf; a copy whose
-# settings still match the shipped theme is switched to the include.
-THEME_INCLUDE="# Managed by kitty-config: follows the Japanesque theme it ships.
+# every machine on the next upgrade: a file setup wrote for an earlier
+# default (Japanesque, up to 0.0.18) is pointed at the current one.
+# `kitten themes` replaces the file to pick another theme on one machine;
+# setup leaves such a file alone, a copy of Japanesque included. A full copy
+# of the default theme (kitty-config-uninstall leaves one behind) is switched
+# back to the include.
+THEME_MARKER="# Managed by kitty-config:"
+THEME_INCLUDE="$THEME_MARKER follows the $DEFAULT_THEME theme it ships.
 # To use another theme on this machine, run \`kitten themes\`: it replaces
 # this file, and kitty-config-setup then leaves it alone.
-include themes/Japanesque.conf"
+include themes/$DEFAULT_THEME.conf"
 
 theme_settings() {  # setting lines only: comments and blank lines dropped, sorted
   grep -v -E '^[[:space:]]*(#|$)' "$1" | sort || true
 }
 
+# Prints the theme a setup-written current-theme.conf includes; prints
+# nothing for any other file (a theme copy, or an include written by hand).
+managed_theme_name() {
+  local first="" settings
+  IFS= read -r first < "$1" || true
+  case "$first" in
+    "$THEME_MARKER"*) ;;
+    *) return 0 ;;
+  esac
+  settings="$(theme_settings "$1")"
+  case "$settings" in
+    *$'\n'*|*/*/*) ;;  # more than one setting, or a path below themes/
+    "include themes/"*.conf)
+      settings="${settings#include themes/}"
+      printf '%s\n' "${settings%.conf}"
+      ;;
+  esac
+}
+
 manage_current_theme() {
+  local managed=""
+  if [ -e "$CURRENT_THEME" ]; then
+    managed="$(managed_theme_name "$CURRENT_THEME")"
+  fi
+
   if [ ! -e "$CURRENT_THEME" ]; then
-    echo "==> Creating current-theme.conf (includes themes/Japanesque.conf)"
+    echo "==> Creating current-theme.conf (includes themes/$DEFAULT_THEME.conf)"
     printf '%s\n' "$THEME_INCLUDE" > "$CURRENT_THEME"
     add_theme_block
-  elif [ "$(cat "$CURRENT_THEME")" = "$THEME_INCLUDE" ]; then
-    echo "==> current-theme.conf already follows themes/Japanesque.conf"
+  elif [ "$managed" = "$DEFAULT_THEME" ]; then
+    echo "==> current-theme.conf already follows themes/$DEFAULT_THEME.conf"
+  elif [ -n "$managed" ]; then
+    echo "==> current-theme.conf follows the earlier default, $managed; switching it to themes/$DEFAULT_THEME.conf"
+    printf '%s\n' "$THEME_INCLUDE" > "$CURRENT_THEME"
+    relabel_theme_block "$managed"
   elif [ "$(theme_settings "$CURRENT_THEME")" = "$(theme_settings "$DEFAULT_THEME_FILE")" ]; then
-    echo "==> current-theme.conf is a copy of Japanesque; switching it to an include"
+    echo "==> current-theme.conf is a copy of $DEFAULT_THEME; switching it to an include"
     printf '%s\n' "$THEME_INCLUDE" > "$CURRENT_THEME"
   else
     echo "==> current-theme.conf holds another theme; leaving alone"
@@ -237,11 +269,25 @@ add_theme_block() {
     {
       echo
       echo "$THEME_BEGIN"
-      echo "# Japanesque"
+      echo "# $DEFAULT_THEME"
       echo "include current-theme.conf"
       echo "$THEME_END"
     } >> "$KITTY_CONF"
   fi
+}
+
+# The theme block carries the theme's name as a comment. When the include
+# moves to a new default, a label still naming the old one is renamed too.
+relabel_theme_block() {
+  local old="# $1"
+  [ -f "$KITTY_CONF" ] || return 0
+  grep -qxF "$old" "$KITTY_CONF" || return 0
+  awk -v begin="$THEME_BEGIN" -v end="$THEME_END" -v old="$old" -v new="# $DEFAULT_THEME" '
+    $0 == begin { in_block = 1 }
+    $0 == end { in_block = 0 }
+    in_block && $0 == old { print new; next }
+    { print }
+  ' "$KITTY_CONF" > "$KITTY_CONF.tmp" && mv "$KITTY_CONF.tmp" "$KITTY_CONF"
 }
 
 manage_current_theme
